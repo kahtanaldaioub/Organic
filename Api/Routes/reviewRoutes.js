@@ -1,7 +1,7 @@
 // backend/routes/reviewRoutes.js
 import express from "express";
 import { authMiddleware } from "../middleware/auth.js";
-import { createReview, getReviewsForSeller } from "../controllers/reviewController.js";
+import { createReview, getReviewsForSeller } from "../Controllers/reviewController.js";
 
 const router = express.Router();
 

@@ -1,17 +1,19 @@
 // src/pages/SellerProfile.jsx
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { useAuth } from "../AuthContext";
-import Navbar from "../components/navbar";
-import API from "../api";
-import { motion } from "framer-motion";
+import { useAuth } from "../hooks/useAuth";
+import { getSellerReviews, createReview } from "../services/reviewService";
+import { getSellerProfile } from "../services/userService";
+import LoadingState from "../components/LoadingState";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
+import { motion as Motion } from "framer-motion";
 import { 
   Store, 
   Star, 
   Mail, 
   Calendar, 
   MessageCircle,
-  ThumbsUp,
   User,
   Loader2,
   Send,
@@ -31,6 +33,9 @@ export default function SellerProfile() {
   const [stats, setStats] = useState({ productCount: 0, reviewCount: 0, avgRating: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [reviewError, setReviewError] = useState(null);
+  const [reviewLoading, setReviewLoading] = useState(true);
+  const [profileRetry, setProfileRetry] = useState(0);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -57,23 +62,28 @@ export default function SellerProfile() {
         console.log("Fetching profile for seller ID:", sellerId);
         
         // Fetch seller profile
-        const res = await API.get(`/users/${sellerId}/profile`);
-        console.log("Profile response:", res.data);
+        const profile = await getSellerProfile(sellerId);
+        console.log("Profile response:", profile);
         
-        const { seller: sellerData, products: productsData, stats: statsData } = res.data;
+        const { seller: sellerData, products: productsData, stats: statsData } = profile;
         
         setSeller(sellerData);
         setProducts(productsData || []);
         setStats(statsData || { productCount: 0, reviewCount: 0, avgRating: 0 });
+        setReviewError(null);
         
         // Fetch reviews
+        setReviewLoading(true);
         try {
-          const reviewsRes = await API.get(`/reviews/${sellerId}`);
-          console.log("Reviews response:", reviewsRes.data);
-          setReviews(reviewsRes.data || []);
-        } catch (err) {
-          console.log("No reviews found");
+          const reviews = await getSellerReviews(sellerId);
+          console.log("Reviews response:", reviews);
+          setReviews(reviews || []);
+        } catch (reviewsLoadError) {
+          console.error("Failed to load seller reviews:", reviewsLoadError);
+          setReviewError(reviewsLoadError);
           setReviews([]);
+        } finally {
+          setReviewLoading(false);
         }
         
       } catch (err) {
@@ -92,7 +102,20 @@ export default function SellerProfile() {
       setLoading(false);
       setError("No seller ID provided");
     }
-  }, [sellerId]);
+  }, [profileRetry, sellerId]);
+
+  const reloadReviews = async () => {
+    setReviewLoading(true);
+    setReviewError(null);
+    try {
+      setReviews(await getSellerReviews(sellerId));
+    } catch (loadError) {
+      console.error("Failed to load seller reviews:", loadError);
+      setReviewError(loadError);
+    } finally {
+      setReviewLoading(false);
+    }
+  };
 
   // Submit review
   const handleSubmitReview = async (e) => {
@@ -112,7 +135,7 @@ export default function SellerProfile() {
 
     setSubmitting(true);
     try {
-      await API.post("/reviews", {
+      await createReview({
         sellerId: sellerId,
         rating: reviewRating,
         comment: reviewComment,
@@ -120,9 +143,10 @@ export default function SellerProfile() {
       setReviewSubmitted(true);
       setReviewComment("");
       setReviewRating(5);
+      setReviewError(null);
       // Refresh reviews
-      const reviewsRes = await API.get(`/reviews/${sellerId}`);
-      setReviews(reviewsRes.data);
+      const reviews = await getSellerReviews(sellerId);
+      setReviews(reviews);
       setTimeout(() => setReviewSubmitted(false), 3000);
     } catch (err) {
       console.error("Failed to submit review:", err);
@@ -133,25 +157,20 @@ export default function SellerProfile() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <div className="text-center">
-          <Loader2 className="w-12 h-12 text-green-600 animate-spin mx-auto mb-4" />
-          <p className="text-gray-500">Loading seller profile...</p>
-        </div>
-      </div>
-    );
+    return <LoadingState fullScreen label="Loading seller profile..." />;
   }
 
   if (error || !seller) {
     return (
-      <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <div className="text-center max-w-md mx-auto px-4">
-          <Store className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <p className="text-gray-500 text-lg mb-2">{error || "Seller not found"}</p>
-          <p className="text-gray-400 text-sm mb-6">Seller ID: {sellerId}</p>
-          <Link to="/products" className="inline-block bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded-lg transition">
-            Browse Products
+      <div className="mx-auto min-h-[65vh] max-w-4xl px-6 py-12">
+        <ErrorState
+          title={error || "Seller profile unavailable"}
+          message="Check your connection and reload the seller profile."
+          onRetry={() => setProfileRetry((current) => current + 1)}
+        />
+        <div className="mt-4 text-center">
+          <Link to="/products" className="text-green-700 hover:underline">
+            Browse products
           </Link>
         </div>
       </div>
@@ -160,11 +179,10 @@ export default function SellerProfile() {
 
   return (
     <>
-    <Navbar />
     <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 pt-24 pb-16 px-6">
       <div className="max-w-6xl mx-auto">
         {/* Seller Profile Header */}
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           className="bg-white rounded-2xl shadow-lg overflow-hidden mb-8"
@@ -229,10 +247,10 @@ export default function SellerProfile() {
               </div>
             )}
           </div>
-        </motion.div>
+        </Motion.div>
 
         {/* Products Section */}
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.1 }}
@@ -244,9 +262,12 @@ export default function SellerProfile() {
           </h2>
           
           {products.length === 0 ? (
-            <div className="bg-white rounded-xl shadow-sm p-8 text-center">
-              <p className="text-gray-500">No products listed yet</p>
-            </div>
+            <EmptyState
+              title="No products listed yet"
+              message="Reload this seller profile to check for new listings."
+              onReload={() => setProfileRetry((current) => current + 1)}
+              reloadLabel="Reload profile"
+            />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
               {products.map((product) => (
@@ -258,6 +279,8 @@ export default function SellerProfile() {
                   <img
                     src={product.images?.[0] || "/placeholder.png"}
                     alt={product.name}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-48 object-cover group-hover:scale-105 transition duration-300"
                     onError={(e) => { e.target.src = "/placeholder.png" }}
                   />
@@ -270,10 +293,10 @@ export default function SellerProfile() {
               ))}
             </div>
           )}
-        </motion.div>
+        </Motion.div>
 
         {/* Reviews Section */}
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.2 }}
@@ -339,15 +362,25 @@ export default function SellerProfile() {
 
           {/* Reviews List */}
           <div className="p-6">
-            {reviews.length === 0 ? (
-              <div className="text-center py-8">
-                <ThumbsUp className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-500">No reviews yet</p>
-              </div>
+            {reviewLoading ? (
+              <LoadingState label="Loading reviews..." />
+            ) : reviewError ? (
+              <ErrorState
+                title="Reviews couldn't be loaded"
+                message="Reload to try loading this seller's reviews again."
+                onRetry={reloadReviews}
+              />
+            ) : reviews.length === 0 ? (
+              <EmptyState
+                title="No reviews yet"
+                message="Reload to check for new reviews."
+                onReload={reloadReviews}
+                reloadLabel="Reload reviews"
+              />
             ) : (
               <div className="space-y-4">
                 {reviews.map((review, idx) => (
-                  <motion.div
+                  <Motion.div
                     key={review._id || idx}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -386,12 +419,12 @@ export default function SellerProfile() {
                         )}
                       </div>
                     </div>
-                  </motion.div>
+                  </Motion.div>
                 ))}
               </div>
             )}
           </div>
-        </motion.div>
+        </Motion.div>
       </div>
     </div>
     </>

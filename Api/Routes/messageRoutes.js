@@ -4,7 +4,7 @@ import {
   sendMessage,
   getMessages,
   getConversations,
-} from "../controllers/messageController.js";
+} from "../Controllers/messageController.js";
 
 const router = express.Router();
 

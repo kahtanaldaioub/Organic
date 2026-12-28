@@ -1,8 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../AuthContext';
-import Footer from '../components/footer';
-import Navbar from '../components/navbar';
+import { useAuth } from '../hooks/useAuth';
 import { Shield, AlertCircle } from 'lucide-react';
 
 const LandingPage = () => {
@@ -13,7 +11,6 @@ const LandingPage = () => {
 
   return (
     <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50">
-      <Navbar />
       
       {/* Hero Section */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
@@ -233,7 +230,6 @@ const LandingPage = () => {
         </section>
       )}
 
-      <Footer />
     </div>
   );
 };

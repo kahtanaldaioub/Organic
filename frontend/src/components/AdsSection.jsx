@@ -1,42 +1,46 @@
 // src/components/AdsSection.jsx
-import React, { useEffect, useState } from "react";
-import API from "../api";
+import React from "react";
+import useActiveAds from "../hooks/useActiveAds";
 import AdCard from "./AdCard";
-import { Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import Skeleton from "./Skeleton";
+import ErrorState from "./ErrorState";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function AdsSection() {
-  const [ads, setAds] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { ads, loading, error, retry } = useActiveAds();
   const scrollRef = React.useRef(null);
-
-  useEffect(() => {
-    const fetchAds = async () => {
-      try {
-        setLoading(true);
-        const res = await API.get("/ads/active");
-        console.log("📢 Active ads fetched:", res.data); // Debug log
-        setAds(res.data);
-      } catch (err) {
-        console.error("Failed to load ads:", err);
-        setError("Failed to load sponsored products");
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchAds();
-  }, []);
 
   const scroll = (direction) => {
     if (scrollRef.current) {
-      const { scrollLeft, clientWidth } = scrollRef.current;
+      const { clientWidth } = scrollRef.current;
       const amount = direction === "left" ? -clientWidth : clientWidth;
       scrollRef.current.scrollBy({ left: amount, behavior: "smooth" });
     }
   };
 
-  if (loading) return <div className="flex justify-center py-4"><Loader2 className="animate-spin text-green-600" /></div>;
-  if (error) return null; // Hide on error
+  if (loading) {
+    return (
+      <div className="mb-8" role="status" aria-label="Loading sponsored products">
+        <Skeleton className="mb-3 h-6 w-48" />
+        <div className="flex gap-4 overflow-hidden">
+          {[0, 1, 2].map((item) => (
+            <Skeleton key={item} className="h-52 w-64 shrink-0 rounded-xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="mb-8">
+        <ErrorState
+          title="Sponsored products couldn't be loaded"
+          message="Reload to try loading sponsored products again."
+          onRetry={retry}
+        />
+      </div>
+    );
+  }
   if (ads.length === 0) return null; // Hide if no ads
 
   return (

@@ -1,33 +1,38 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import API from "../api";
-import { motion } from "framer-motion";
+import { getMessageUsers } from "../services/messageService";
+import { motion as Motion } from "framer-motion";
 import { MessageCircle, Search, User, Store } from "lucide-react";
-import { useAuth } from "../AuthContext";
-import Navbar from "../components/navbar";
-import Footer from "../components/footer";
+import { useAuth } from "../hooks/useAuth";
+import LoadingState from "../components/LoadingState";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 export default function Chats() {
+  const { user } = useAuth();
   const [users, setUsers] = useState([]);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [error, setError] = useState(null);
   const navigate = useNavigate();
-  const { user } = useAuth();
+
+  const loadUsers = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const usersData = await getMessageUsers();
+      setUsers(usersData.filter((item) => item._id !== user._id));
+    } catch (loadError) {
+      console.error("Failed to load users:", loadError);
+      setError(loadError);
+    } finally {
+      setLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
-    const fetchUsers = async () => {
-      if (!user) return;
-      try {
-        const res = await API.get("/messages/");
-        const filtered = res.data.filter((u) => u._id !== user._id);
-        setUsers(filtered);
-      } catch (err) {
-        console.error("Failed to load users:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchUsers();
-  }, [user]);
+    loadUsers();
+  }, [loadUsers]);
 
   const filteredUsers = users.filter((u) =>
     u.name.toLowerCase().includes(search.toLowerCase())
@@ -35,18 +40,32 @@ export default function Chats() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <div className="text-green-600">Loading conversations...</div>
+      <div className="min-h-[65vh] bg-linear-to-br from-green-50 via-white to-emerald-50 px-6">
+        <LoadingState label="Loading conversations..." />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-[65vh] bg-linear-to-br from-green-50 via-white to-emerald-50 px-6 py-12">
+        <div className="mx-auto max-w-4xl">
+          <ErrorState
+            title="Conversations couldn't be loaded"
+            message="Check your connection and reload the conversation list."
+            onRetry={loadUsers}
+          />
+        </div>
       </div>
     );
   }
 
   return (
-    <><Navbar/>
+    <>
     <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 pt-24 pb-16 px-6">
       <div className="max-w-4xl mx-auto">
         {/* Header */}
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           className="mb-10 text-center"
@@ -56,7 +75,7 @@ export default function Chats() {
           </div>
           <h1 className="text-3xl md:text-4xl font-bold text-gray-800">Your Messages</h1>
           <p className="text-gray-500 mt-2">Chat directly with farmers and buyers</p>
-        </motion.div>
+        </Motion.div>
 
         {/* Search bar */}
         <div className="relative mb-6">
@@ -71,18 +90,26 @@ export default function Chats() {
         </div>
 
         {/* Conversation list */}
-        {filteredUsers.length === 0 ? (
-          <div className="bg-white rounded-2xl shadow-sm p-12 text-center">
-            <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <MessageCircle className="w-8 h-8 text-gray-400" />
-            </div>
-            <p className="text-gray-500">No conversations yet</p>
-            <p className="text-sm text-gray-400 mt-1">Start exploring products to connect with farmers</p>
-          </div>
+        {users.length === 0 ? (
+          <EmptyState
+            title="No conversations yet"
+            message="Start exploring products to connect with farmers."
+            onReload={loadUsers}
+            reloadLabel="Reload conversations"
+          />
+        ) : filteredUsers.length === 0 ? (
+          <EmptyState
+            title="No matching people"
+            message="Try a different search, or clear the current search."
+            onReload={loadUsers}
+            reloadLabel="Reload conversations"
+            onSecondaryAction={() => setSearch("")}
+            secondaryLabel="Clear search"
+          />
         ) : (
           <div className="space-y-3">
             {filteredUsers.map((other, idx) => (
-              <motion.div
+              <Motion.div
                 key={other._id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -106,13 +133,12 @@ export default function Chats() {
                 <button className="bg-green-600 hover:bg-green-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition shadow-sm">
                   Message
                 </button>
-              </motion.div>
+              </Motion.div>
             ))}
           </div>
         )}
       </div>
     </div>
-    <Footer/>
     </>
   );
 }

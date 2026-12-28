@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
-import User from "../models/User.js";
+import { User } from "../Models/index.js";
+import { publicUser } from "../utils/response.js";
 
 export const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -12,11 +13,11 @@ export const authMiddleware = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select("-password");
+    const user = await User.findByPk(decoded.id);
     if (!user) {
       return res.status(404).json({ message: "User not found" });
     }
-    req.user = user;
+    req.user = publicUser(user);
     next();
   } catch (err) {
     console.error("Auth error:", err);

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../AuthContext';
-import { useCart } from '../CartContext';
+import { useAuth } from '../hooks/useAuth';
+import { useCart } from '../hooks/useCart';
 import { useState } from 'react';
 import { Menu, X, Shield, ShoppingCart } from 'lucide-react';
 

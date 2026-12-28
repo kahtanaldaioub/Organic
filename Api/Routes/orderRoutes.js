@@ -1,5 +1,5 @@
 import express from "express";
-import { createOrder, getAllOrders ,updateOrderStatus  } from "../controllers/orderController.js";
+import { createOrder, getAllOrders, updateOrderStatus } from "../Controllers/orderController.js";
 import { authMiddleware } from "../middleware/auth.js";
 
 const router = express.Router();

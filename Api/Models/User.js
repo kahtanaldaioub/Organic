@@ -1,16 +1,18 @@
-import mongoose from "mongoose";
+import { DataTypes, Model } from "sequelize";
+import { sequelize } from "../config/database.js";
 
-const userSchema = new mongoose.Schema(
+class User extends Model {}
+
+User.init(
   {
-    name: { type: String, required: true },
-    email: { type: String, unique: true },
-    password: { type: String, required: true },
-    role: { type: String, enum: ["buyer", "seller", "admin"], default: "buyer" },
-    status: { type: String, enum: ["pending", "verified"], default: "pending" },
+    id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
+    name: { type: DataTypes.STRING, allowNull: false },
+    email: { type: DataTypes.STRING, allowNull: false, unique: true },
+    password: { type: DataTypes.STRING, allowNull: false },
+    role: { type: DataTypes.ENUM("buyer", "seller", "admin"), allowNull: false, defaultValue: "buyer" },
+    status: { type: DataTypes.ENUM("pending", "verified"), allowNull: false, defaultValue: "pending" },
   },
-  { timestamps: true }
+  { sequelize, modelName: "User", tableName: "users" }
 );
-
-const User = mongoose.models.User || mongoose.model('User', userSchema);
 
 export default User;

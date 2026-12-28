@@ -1,27 +1,33 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useParams, Link } from "react-router-dom";
-import API from "../api";
 import { io } from "socket.io-client";
-import { motion, AnimatePresence } from "framer-motion";
-import { ArrowLeft, Send, User, Store, MessageCircle } from "lucide-react";
-import { useAuth } from "../AuthContext";
-import { useToast } from "../ToastContext";
+import { getConversation, getMessageUsers, sendMessage } from "../services/messageService";
+import { SOCKET_URL } from "../utils/config";
+import { motion as Motion, AnimatePresence } from "framer-motion";
+import { ArrowLeft, Send, User, Store } from "lucide-react";
+import { useAuth } from "../hooks/useAuth";
+import { useToast } from "../hooks/useToast";
+import LoadingState from "../components/LoadingState";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 
 export default function Chat() {
   const { userId } = useParams();
+  const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState("");
   const [socket, setSocket] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(userId && user));
+  const [loadError, setLoadError] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [otherUserName, setOtherUserName] = useState("User");
   const [otherUserRole, setOtherUserRole] = useState("buyer");
   const messagesEndRef = useRef(null);
-  const { user } = useAuth();
   const { showToast } = useToast();
 
   // Socket setup
   useEffect(() => {
-    const s = io("http://localhost:5000");
+    const s = io(SOCKET_URL);
     setSocket(s);
     s.on("receiveMessage", (msg) => {
       if ((msg.senderId === userId && msg.receiverId === user?._id) ||
@@ -30,58 +36,43 @@ export default function Chat() {
       }
     });
     return () => s.disconnect();
-  }, [userId, user]);
+  }, [user, userId]);
 
   // Fetch messages and try to get user info
   useEffect(() => {
     const fetchData = async () => {
       if (!userId || !user) return;
+      setLoading(true);
+      setLoadError(null);
       try {
         // 1. Fetch messages
-        const messagesRes = await API.get(`/messages/${userId}`);
-        setMessages(messagesRes.data);
+        const messagesData = await getConversation(userId);
+        setMessages(messagesData);
 
         // 2. Fetch all users to get the correct role and name
-        const usersRes = await API.get("/messages/");
-        const other = usersRes.data.find(u => u._id === userId);
+        const usersData = await getMessageUsers();
+        const other = usersData.find(u => u._id === userId);
         if (other) {
           setOtherUserName(other.name);
           setOtherUserRole(other.role);   // should be "seller" for farmers
         } else {
           // Fallback: try to extract name from first message
-          if (messagesRes.data.length > 0) {
-            const firstMsg = messagesRes.data[0];
+          if (messagesData.length > 0) {
+            const firstMsg = messagesData[0];
             const otherName = firstMsg.senderId === userId ? firstMsg.sender?.name : firstMsg.receiver?.name;
             if (otherName) setOtherUserName(otherName);
           }
         }
       } catch (err) {
         console.error("Failed to load chat data:", err);
+        setLoadError(err);
         showToast("Failed to load messages", "error");
       } finally {
         setLoading(false);
       }
     };
     fetchData();
-  }, [userId, user]);
-
-  // Fallback: fetch all users to get the name
-  useEffect(() => {
-    if (!loading || otherUserName !== "User") return;
-    const fetchUserInfo = async () => {
-      try {
-        const res = await API.get("/messages/");
-        const found = res.data.find(u => u._id === userId);
-        if (found) {
-          setOtherUserName(found.name);
-          setOtherUserRole(found.role || "buyer");
-        }
-      } catch (err) {
-        console.warn("Could not fetch user info");
-      }
-    };
-    fetchUserInfo();
-  }, [loading, userId]);
+  }, [reloadKey, showToast, user, userId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -91,12 +82,9 @@ export default function Chat() {
     e.preventDefault();
     if (!newMessage.trim()) return;
     try {
-      const res = await API.post("/messages", {
-        receiverId: userId,
-        content: newMessage,
-      });
-      setMessages((prev) => [...prev, res.data]);
-      socket.emit("sendMessage", res.data);
+      const message = await sendMessage(userId, newMessage);
+      setMessages((prev) => [...prev, message]);
+      socket.emit("sendMessage", message);
       setNewMessage("");
     } catch (err) {
       console.error("Failed to send message:", err);
@@ -106,8 +94,8 @@ export default function Chat() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <div className="text-green-600">Loading chat...</div>
+      <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50">
+        <LoadingState fullScreen label="Loading conversation..." />
       </div>
     );
   }
@@ -139,20 +127,25 @@ export default function Chat() {
       {/* Messages container */}
       <div className="flex-1 overflow-y-auto px-4 py-6">
         <div className="max-w-3xl mx-auto space-y-3">
-          {messages.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
-                <MessageCircle className="w-8 h-8 text-gray-400" />
-              </div>
-              <p className="text-gray-500">No messages yet</p>
-              <p className="text-sm text-gray-400">Send a message to start the conversation</p>
-            </div>
+          {loadError ? (
+            <ErrorState
+              title="Messages couldn't be loaded"
+              message="Check your connection and reload this conversation."
+              onRetry={() => setReloadKey((current) => current + 1)}
+            />
+          ) : messages.length === 0 ? (
+            <EmptyState
+              title="No messages yet"
+              message="Send a message to start the conversation."
+              onReload={() => setReloadKey((current) => current + 1)}
+              reloadLabel="Reload conversation"
+            />
           ) : (
             <AnimatePresence>
               {messages.map((msg, idx) => {
                 const isSent = msg.senderId === user._id;
                 return (
-                  <motion.div
+                  <Motion.div
                     key={msg._id || idx}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -178,7 +171,7 @@ export default function Chat() {
                         })}
                       </p>
                     </div>
-                  </motion.div>
+                  </Motion.div>
                 );
               })}
             </AnimatePresence>

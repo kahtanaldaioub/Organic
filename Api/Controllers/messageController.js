@@ -1,4 +1,6 @@
-import Message from "../models/Message.js";
+import { Op } from "sequelize";
+import { Message, User } from "../Models/index.js";
+import { normalize } from "../utils/response.js";
 
 export const sendMessage = async (req, res) => {
   try {
@@ -12,10 +14,9 @@ export const sendMessage = async (req, res) => {
       return res.status(400).json({ message: "Missing receiver or content" });
     }
 
-    const newMsg = new Message({ senderId, receiverId, content });
-    await newMsg.save();
+    const newMsg = await Message.create({ senderId, receiverId, content });
 
-    res.status(201).json(newMsg);
+    res.status(201).json(normalize(newMsg));
   } catch (err) {
     console.error("Error sending message:", err);
     res.status(500).json({ message: "Failed to send message" });
@@ -33,14 +34,17 @@ export const getMessages = async (req, res) => {
       return res.status(400).json({ message: "Invalid user ID" });
     }
 
-    const messages = await Message.find({
-      $or: [
-        { senderId: userId, receiverId: otherUserId },
-        { senderId: otherUserId, receiverId: userId },
-      ],
-    }).sort({ createdAt: 1 });
+    const messages = await Message.findAll({
+      where: {
+        [Op.or]: [
+          { senderId: userId, receiverId: otherUserId },
+          { senderId: otherUserId, receiverId: userId },
+        ],
+      },
+      order: [["createdAt", "ASC"]],
+    });
 
-    res.json(messages);
+    res.json(normalize(messages));
   } catch (err) {
     console.error("Error fetching messages:", err);
     res.status(500).json({ message: "Failed to load messages" });
@@ -52,18 +56,20 @@ export const getConversations = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    const messages = await Message.find({
-      $or: [{ senderId: userId }, { receiverId: userId }],
-    })
-      .populate("senderId receiverId", "name email")
-      .sort({ createdAt: -1 });
+    const messages = await Message.findAll({
+      where: { [Op.or]: [{ senderId: userId }, { receiverId: userId }] },
+      include: [
+        { model: User, as: "sender", attributes: ["id", "name", "email"] },
+        { model: User, as: "receiver", attributes: ["id", "name", "email"] },
+      ],
+      order: [["createdAt", "DESC"]],
+    });
 
     const partners = {};
     messages.forEach((msg) => {
+      const plain = normalize(msg);
       const partner =
-        msg.senderId._id.toString() === userId
-          ? msg.receiverId
-          : msg.senderId;
+        String(plain.senderId) === String(userId) ? plain.receiver : plain.sender;
       if (partner && !partners[partner._id]) {
         partners[partner._id] = partner;
       }

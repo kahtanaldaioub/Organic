@@ -1,10 +1,15 @@
-import mongoose from "mongoose";
+import { DataTypes, Model } from "sequelize";
+import { sequelize } from "../config/database.js";
 
-const reviewSchema = new mongoose.Schema({
-  reviewer: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-  seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-  rating: { type: Number, required: true, min: 1, max: 5 },
-  comment: { type: String },
-}, { timestamps: true });
+class Review extends Model {}
 
-export default mongoose.model("Review", reviewSchema);
+Review.init(
+  {
+    id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
+    rating: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, validate: { min: 1, max: 5 } },
+    comment: { type: DataTypes.TEXT },
+  },
+  { sequelize, modelName: "Review", tableName: "reviews" }
+);
+
+export default Review;

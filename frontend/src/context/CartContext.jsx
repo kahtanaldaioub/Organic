@@ -1,21 +1,12 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-
-const CartContext = createContext();
-
-export const useCart = () => useContext(CartContext);
+import { useState, useEffect } from "react";
+import { CartContext } from "./contexts";
+import { getStoredJson, setStoredJson } from "../utils/storage";
 
 export const CartProvider = ({ children }) => {
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => getStoredJson("cart") || []);
 
-  // Load cart from localStorage on mount
   useEffect(() => {
-    const savedCart = localStorage.getItem("cart");
-    if (savedCart) setCart(JSON.parse(savedCart));
-  }, []);
-
-  // Save cart to localStorage whenever it changes
-  useEffect(() => {
-    localStorage.setItem("cart", JSON.stringify(cart));
+    setStoredJson("cart", cart);
   }, [cart]);
 
   const addToCart = (product, quantity = 1) => {

@@ -1,11 +1,10 @@
 // src/pages/ProductDetail.jsx
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import API from "../api";
-import { useAuth } from "../AuthContext";
-import { useCart } from "../CartContext";
-import { useToast } from "../ToastContext";
-import { motion } from "framer-motion";
+import useProduct from "../hooks/useProduct";
+import { useAuth } from "../hooks/useAuth";
+import { useCart } from "../hooks/useCart";
+import { useToast } from "../hooks/useToast";
 import { 
   ShoppingCart, 
   MessageCircle, 
@@ -15,6 +14,9 @@ import {
   Shield,
   Loader2
 } from "lucide-react";
+import ProductDetailSkeleton from "../components/ProductDetailSkeleton";
+import ErrorState from "../components/ErrorState";
+import NotFound from "./NotFound";
 
 export default function ProductDetail() {
   const { id } = useParams();
@@ -22,26 +24,8 @@ export default function ProductDetail() {
   const { addToCart } = useCart();
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const [product, setProduct] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { product, loading, error, retry } = useProduct(id);
   const [addingToCart, setAddingToCart] = useState(false);
-
-  useEffect(() => {
-    const fetchProduct = async () => {
-      try {
-        setLoading(true);
-        const res = await API.get(`/products/${id}`);
-        setProduct(res.data);
-      } catch (err) {
-        console.error("Failed to fetch product:", err);
-        setError("Product not found");
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (id) fetchProduct();
-  }, [id]);
 
   const handleAddToCart = () => {
     if (!user) {
@@ -63,23 +47,25 @@ export default function ProductDetail() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <Loader2 className="w-10 h-10 text-green-600 animate-spin" />
-      </div>
-    );
+    return <ProductDetailSkeleton />;
   }
 
   if (error || !product) {
+    if (error?.response?.status !== 404 && error) {
+      return (
+        <ErrorState
+          title="Product couldn't be loaded"
+          message="Check your connection and try loading the product again."
+          onRetry={retry}
+        />
+      );
+    }
+
     return (
-      <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-gray-500 text-lg">{error || "Product not found"}</p>
-          <Link to="/products" className="mt-4 inline-block text-green-600 hover:underline">
-            ← Back to Products
-          </Link>
-        </div>
-      </div>
+      <NotFound
+        title="Product not found"
+        description={error || "This product is unavailable or may have been removed."}
+      />
     );
   }
 

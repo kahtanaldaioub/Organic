@@ -2,7 +2,7 @@
 
 ## 1. Executive summary
 
-Organic is a web marketplace intended to connect buyers with sellers/farmers. It supports product discovery, seller verification, orders, messaging, reviews, and promoted ads. The repository contains a React single-page application and a Node.js/Express API backed by MongoDB, with Socket.IO used for live message delivery.
+Organic is a web marketplace intended to connect buyers with sellers/farmers. It supports product discovery, seller verification, orders, messaging, reviews, and promoted ads. The repository contains a React single-page application and a Node.js/Express API backed by MySQL/Sequelize, with Socket.IO used for live message delivery.
 
 The main feature areas are represented in both client and API code. However, several integration gaps currently affect core workflows: registration does not return the token expected by the client, product detail lookup references an unimported model, and the chat page's socket connection does not join the recipient room. The repository also relies on Windows-insensitive path resolution in imports, which prevents reliable startup on case-sensitive filesystems such as typical Linux hosts.
 
@@ -39,7 +39,7 @@ The repository has separate package manifests for the API and frontend. There is
 
 - Node.js ES modules, Express 5, Mongoose, and Socket.IO.
 - Default HTTP port is `5000`; `PORT` can override it.
-- MongoDB connection uses `MONGO_URI`, with a timed retry after connection failure.
+- MySQL connection uses `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD`. Sequelize creates and synchronizes the schema on startup.
 - JWT creation and verification use `JWT_SECRET`.
 - REST API prefixes are `/api/auth`, `/api/products`, `/api/messages`, `/api/orders`, `/api/users`, `/api/reviews`, `/api/admin`, and `/api/ads`.
 - Express CORS is enabled without an explicit origin restriction. Socket.IO is configured for `http://localhost:5173`.
@@ -128,17 +128,17 @@ Product listing supports category, min/max price, and name search query paramete
 
 1. **Order quantity is accepted by the checkout UI but not persisted.** The client sends `quantity`, while the order schema and create-order controller do not store or use it. Each cart line creates one order regardless of its quantity.
 2. **Ad moderation endpoints are duplicated.** The ad moderation handlers are present under both the ads router and admin router. In the admin router they also include an additional `/admin` segment, yielding paths such as `/api/admin/admin/pending`. The frontend calls the ads-router paths; remove or reconcile the duplicate API surface.
-3. **Client endpoints and server origins are hard-coded to localhost.** This prevents straightforward use across staging/production origins. Use environment-based configuration for the API and Socket.IO URLs.
-4. **No automated test suite is configured for the API.** Its `test` script intentionally exits with an error; the frontend has build and lint scripts but no test script. Core workflows currently lack automated regression coverage.
+3. **Client origins need environment-specific configuration.** The frontend now accepts `VITE_API_BASE_URL` and `VITE_SOCKET_URL` (with local defaults), but deployment environments still need to set these values appropriately.
+4. **Test coverage remains limited.** A Node test suite now covers product-list pagination and filters; authentication, orders, messaging, and moderation still need regression coverage. The frontend has build and lint scripts but no test script.
 5. **Order status changes have no explicit transition rules.** The schema constrains status values, but the controller does not enforce an allowed progression (for example, preventing a completed order from returning to pending).
-6. **Seller/product filtering is not consistently implemented.** The seller ads page requests products with a `sellerId` parameter, while the product-list controller only filters by category, price range, and name.
+6. **Seller/product filtering and product-list performance.** The products endpoint now supports `sellerId` filtering and server-side pagination; the frontend debounces product search and lazy-loads listing images.
 
 ## 8. Configuration and local startup
 
 The inspected code expects:
 
-- API: `MONGO_URI`, `JWT_SECRET`, and optionally `PORT` (defaults to `5000`).
-- Frontend: API origin is currently hard-coded to `http://localhost:5000/api`; the Socket.IO server is hard-coded to `http://localhost:5000`.
+- API: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, and optionally `PORT` (defaults to `3000`).
+- Frontend: `VITE_API_BASE_URL` configures the API URL (defaults to `http://localhost:3000/api`); `VITE_SOCKET_URL` optionally overrides the Socket.IO URL, otherwise it is derived from the API origin.
 - Socket.IO server CORS currently allows the Vite development origin `http://localhost:5173`.
 
 The API manifest provides `npm start` and `npm run dev`. The frontend manifest provides Vite development, production build, lint, and preview scripts. Dependency installation and runtime startup were not performed as part of this static analysis.
@@ -147,8 +147,8 @@ The API manifest provides `npm start` and `npm run dev`. The frontend manifest p
 
 1. Normalize API import casing and confirm API startup on a case-sensitive filesystem.
 2. Define and align the registration/login response contract; ensure responses do not expose password hashes.
-3. Fix the product detail model import and add focused API coverage for the endpoint.
+3. Fix the product detail model import and add focused API coverage for the endpoint; product-list pagination now has tests.
 4. Consolidate Socket.IO connection ownership and verify room join, persisted message, and live delivery behavior.
 5. Decide how quantity and item price are represented in orders, then align checkout, schema, and order summaries.
-6. Consolidate ad moderation routes and move service URLs into environment-based configuration.
+6. Consolidate ad moderation routes; frontend domain services and environment-based URL configuration are now in place.
 7. Add targeted tests for authentication, product detail, order creation/status, messaging, and ad moderation.

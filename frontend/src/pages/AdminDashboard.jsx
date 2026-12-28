@@ -1,10 +1,22 @@
-import React, { useEffect, useState } from "react";
-import { useAuth } from "../AuthContext";
+import React, { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../hooks/useAuth";
 import { useNavigate } from "react-router-dom";
-import API from "../api";
-import { motion } from "framer-motion";
-import { useToast } from "../ToastContext";
-import Navbar from "../components/navbar";
+import {
+  getSellerStats,
+  getSellers,
+  getTopBuyers,
+  verifySeller as verifySellerRequest,
+} from "../services/adminService";
+import {
+  approveAd as approveAdRequest,
+  getPendingAds,
+  rejectAd as rejectAdRequest,
+} from "../services/adService";
+import { motion as Motion } from "framer-motion";
+import { useToast } from "../hooks/useToast";
+import LoadingState from "../components/LoadingState";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 import {
   CheckCircle,
   XCircle,
@@ -25,6 +37,8 @@ export default function AdminDashboard() {
   // ---------- State for sellers & ads ----------
   const [sellers, setSellers] = useState([]);
   const [pendingAds, setPendingAds] = useState([]);
+  const [sellersError, setSellersError] = useState(null);
+  const [adsError, setAdsError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(null);
   const [adActionLoading, setAdActionLoading] = useState(null);
@@ -36,6 +50,7 @@ export default function AdminDashboard() {
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [statsLoading, setStatsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState(null);
 
   // ---------- Redirect if not admin ----------
   useEffect(() => {
@@ -45,67 +60,67 @@ export default function AdminDashboard() {
   }, [user, authLoading, navigate]);
 
   // ---------- Fetch sellers & pending ads ----------
-  const fetchSellers = async () => {
+  const fetchSellers = useCallback(async () => {
+    setSellersError(null);
     try {
-      const res = await API.get("/admin/sellers");
-      setSellers(res.data);
+      setSellers(await getSellers());
     } catch (err) {
       console.error("Failed to fetch sellers:", err);
+      setSellersError(err);
       showToast("Failed to fetch sellers", "error");
     }
-  };
+  }, [showToast]);
 
-  const fetchPendingAds = async () => {
+  const fetchPendingAds = useCallback(async () => {
+    setAdsError(null);
     try {
-      const res = await API.get("/ads/admin/pending");
-      setPendingAds(res.data);
+      setPendingAds(await getPendingAds());
     } catch (err) {
       console.error("Failed to fetch pending ads:", err);
-      // Don't show error toast for 404 - it might just mean no ads
-      if (err.response?.status !== 404) {
-        showToast("Failed to fetch pending ads", "error");
-      }
-      setPendingAds([]);
+      setAdsError(err);
+      showToast("Failed to fetch pending ads", "error");
     }
-  };
+  }, [showToast]);
 
   // ---------- Fetch analytics (seller stats & top buyers) ----------
-  const fetchAnalytics = async () => {
+  const fetchAnalytics = useCallback(async () => {
     setStatsLoading(true);
+    setAnalyticsError(null);
     try {
-      const [sellerRes, buyerRes] = await Promise.all([
-        API.get(`/admin/seller-stats?month=${selectedMonth}&year=${selectedYear}`),
-        API.get(`/admin/top-buyers?month=${selectedMonth}&year=${selectedYear}`)
+      const [sellerData, buyerData] = await Promise.all([
+        getSellerStats(selectedMonth, selectedYear),
+        getTopBuyers(selectedMonth, selectedYear)
       ]);
-      setSellerStats(sellerRes.data);
-      setTopBuyers(buyerRes.data);
+      setSellerStats(sellerData);
+      setTopBuyers(buyerData);
     } catch (err) {
       console.error("Failed to fetch analytics:", err);
+      setAnalyticsError(err);
       showToast("Failed to fetch analytics", "error");
     } finally {
       setStatsLoading(false);
     }
-  };
+  }, [selectedMonth, selectedYear, showToast]);
 
   // ---------- Initial data load ----------
   useEffect(() => {
     if (user?.role === "admin") {
       Promise.all([fetchSellers(), fetchPendingAds()]).finally(() => setLoading(false));
     }
-  }, [user]);
+  }, [fetchPendingAds, fetchSellers, user]);
 
   // Reload analytics when month/year changes
   useEffect(() => {
     if (user?.role === "admin") {
       fetchAnalytics();
     }
-  }, [selectedMonth, selectedYear, user]);
+  }, [fetchAnalytics, selectedMonth, selectedYear, user]);
 
   // ---------- Action handlers ----------
   const verifySeller = async (sellerId) => {
     setActionLoading(sellerId);
     try {
-      await API.patch(`/admin/verify-seller/${sellerId}`);
+      await verifySellerRequest(sellerId);
       await fetchSellers();
       showToast("✅ Seller verified successfully!", "success");
     } catch (err) {
@@ -119,7 +134,7 @@ export default function AdminDashboard() {
   const approveAd = async (adId) => {
     setAdActionLoading(adId);
     try {
-      await API.patch(`/ads/admin/${adId}/approve`);
+      await approveAdRequest(adId);
       await fetchPendingAds();
       showToast("✅ Ad approved and will appear on the marketplace.", "success");
     } catch (err) {
@@ -133,7 +148,7 @@ export default function AdminDashboard() {
   const rejectAd = async (adId) => {
     setAdActionLoading(adId);
     try {
-      await API.patch(`/ads/admin/${adId}/reject`);
+      await rejectAdRequest(adId);
       await fetchPendingAds();
       showToast("Ad rejected.", "success");
     } catch (err) {
@@ -152,28 +167,23 @@ export default function AdminDashboard() {
   });
 
   if (authLoading || loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-green-600 animate-spin" />
-      </div>
-    );
+    return <LoadingState fullScreen label="Loading admin dashboard..." />;
   }
 
   if (!user || user.role !== "admin") return null;
 
   return (
     <>
-      <Navbar />
       <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 pt-24 pb-16 px-6">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
+          <Motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
             <div className="flex items-center gap-3 mb-2">
               <Users className="w-8 h-8 text-green-700" />
               <h1 className="text-3xl font-bold text-gray-800">Admin Dashboard</h1>
             </div>
             <p className="text-gray-500">Manage sellers, ads, and view platform analytics</p>
-          </motion.div>
+          </Motion.div>
 
           {/* Month / Year Picker for Statistics */}
           <div className="bg-white rounded-xl shadow-sm p-4 mb-6 flex flex-wrap gap-4 items-center justify-between">
@@ -224,8 +234,23 @@ export default function AdminDashboard() {
               <div className="p-8 text-center">
                 <Loader2 className="animate-spin mx-auto text-green-600" />
               </div>
+            ) : analyticsError ? (
+              <div className="p-4">
+                <ErrorState
+                  title="Analytics couldn't be loaded"
+                  message="Reload to retry the monthly seller report."
+                  onRetry={fetchAnalytics}
+                />
+              </div>
             ) : sellerStats.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">No completed orders this month.</div>
+              <div className="p-4">
+                <EmptyState
+                  title="No completed orders this month"
+                  message="Reload the report to check for updated data."
+                  onReload={fetchAnalytics}
+                  reloadLabel="Reload analytics"
+                />
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
@@ -269,8 +294,23 @@ export default function AdminDashboard() {
               <div className="p-8 text-center">
                 <Loader2 className="animate-spin mx-auto text-green-600" />
               </div>
+            ) : analyticsError ? (
+              <div className="p-4">
+                <ErrorState
+                  title="Analytics couldn't be loaded"
+                  message="Reload to retry the monthly buyer report."
+                  onRetry={fetchAnalytics}
+                />
+              </div>
             ) : topBuyers.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">No buyers this month.</div>
+              <div className="p-4">
+                <EmptyState
+                  title="No buyers this month"
+                  message="Reload the report to check for updated data."
+                  onReload={fetchAnalytics}
+                  reloadLabel="Reload analytics"
+                />
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-gray-200">
@@ -346,19 +386,22 @@ export default function AdminDashboard() {
           {/* Sellers List (pending / verified) */}
           {filter !== "ads" && (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {filteredSellers.length === 0 ? (
-                <div className="col-span-full bg-white rounded-xl shadow-sm p-12 text-center">
-                  {filter === "pending" ? (
-                    <>
-                      <Clock className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                      <p className="text-gray-500">No pending sellers</p>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                      <p className="text-gray-500">No verified sellers yet</p>
-                    </>
-                  )}
+              {sellersError ? (
+                <div className="col-span-full">
+                  <ErrorState
+                    title="Seller list couldn't be loaded"
+                    message="Reload to retry loading seller accounts."
+                    onRetry={fetchSellers}
+                  />
+                </div>
+              ) : filteredSellers.length === 0 ? (
+                <div className="col-span-full">
+                  <EmptyState
+                    title={filter === "pending" ? "No pending sellers" : "No verified sellers"}
+                    message="Reload to check for updated seller accounts."
+                    onReload={fetchSellers}
+                    reloadLabel="Reload sellers"
+                  />
                 </div>
               ) : (
                 filteredSellers.map((seller) => (
@@ -416,8 +459,19 @@ export default function AdminDashboard() {
           {/* Pending Ads List */}
           {filter === "ads" && (
             <div className="space-y-4">
-              {pendingAds.length === 0 ? (
-                <div className="bg-white rounded-xl p-12 text-center text-gray-500">No pending ads</div>
+              {adsError ? (
+                <ErrorState
+                  title="Pending ads couldn't be loaded"
+                  message="Reload to retry loading ads for moderation."
+                  onRetry={fetchPendingAds}
+                />
+              ) : pendingAds.length === 0 ? (
+                <EmptyState
+                  title="No pending ads"
+                  message="Reload to check for new submissions."
+                  onReload={fetchPendingAds}
+                  reloadLabel="Reload ads"
+                />
               ) : (
                 pendingAds.map((ad) => (
                   <div

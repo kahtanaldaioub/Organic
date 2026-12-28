@@ -1,53 +1,43 @@
 // src/pages/Orders.jsx
-import { useEffect, useState } from "react";
-import API from "../api";
-import { motion } from "framer-motion";
-import { useAuth } from "../AuthContext";
-import { useToast } from "../ToastContext";
-import { Loader2, Package, CheckCircle } from "lucide-react";
-import Navbar from "../components/navbar";
+import { useCallback, useEffect, useState } from "react";
+import { getOrders, updateOrderStatus } from "../services/orderService";
+import { motion as Motion } from "framer-motion";
+import { useAuth } from "../hooks/useAuth";
+import { useToast } from "../hooks/useToast";
+import { Package, CheckCircle } from "lucide-react";
+import OrderGridSkeleton from "../components/OrderGridSkeleton";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 
 export default function Orders() {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(false);
   const { user } = useAuth();
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [error, setError] = useState(null);
   const { showToast } = useToast();
 
-  useEffect(() => {
-    if (user) loadOrders();
-  }, [user]);
-
-  const loadOrders = async () => {
+  const loadOrders = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      setLoading(true);
-      const res = await API.get("/orders");
-      let ordersData = res.data;
-
-      // Populate product details if not already populated
-      for (let order of ordersData) {
-        if (order.productId && typeof order.productId === 'string') {
-          try {
-            const productRes = await API.get(`/products/${order.productId}`);
-            order.productDetails = productRes.data;
-          } catch (err) {
-            console.error(`Failed to fetch product ${order.productId}:`, err);
-          }
-        } else if (order.productId && typeof order.productId === 'object') {
-          order.productDetails = order.productId;
-        }
-      }
+      const ordersData = await getOrders();
       setOrders(ordersData);
     } catch (err) {
       console.error("Failed to load orders:", err);
+      setError(err);
       showToast("Failed to load orders", "error");
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
+
+  useEffect(() => {
+    if (user) loadOrders();
+  }, [loadOrders, user]);
 
   const handleStatusChange = async (orderId, newStatus) => {
     try {
-      await API.patch(`/orders/${orderId}/status`, { status: newStatus });
+      await updateOrderStatus(orderId, newStatus);
       await loadOrders();
       showToast(`✅ Order status updated to ${newStatus}`, "success");
     } catch (err) {
@@ -76,10 +66,9 @@ export default function Orders() {
 
   return (
     <>
-      <Navbar />
       <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 pt-24 pb-16 px-6">
         <div className="max-w-7xl mx-auto">
-          <motion.div 
+          <Motion.div 
             initial={{ opacity: 0, y: -10 }} 
             animate={{ opacity: 1, y: 0 }} 
             className="flex items-center justify-between mb-10"
@@ -90,26 +79,29 @@ export default function Orders() {
                 {isFarmer ? "📦 Orders Received" : "🛒 My Orders"}
               </h2>
             </div>
-          </motion.div>
+          </Motion.div>
 
           {loading ? (
-            <div className="flex justify-center mt-20">
-              <Loader2 size={40} className="animate-spin text-green-600" />
-            </div>
+            <OrderGridSkeleton />
+          ) : error ? (
+            <ErrorState
+              title="Orders couldn't be loaded"
+              message="Check your connection and reload your orders."
+              onRetry={loadOrders}
+            />
           ) : orders.length === 0 ? (
-            <motion.p 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-gray-500 text-center text-lg mt-20"
-            >
-              No orders found yet.
-            </motion.p>
+            <EmptyState
+              title="No orders yet"
+              message="Your order history will appear here."
+              onReload={loadOrders}
+              reloadLabel="Reload orders"
+            />
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
               {orders.map((order, index) => {
                 const product = getProductInfo(order);
                 return (
-                  <motion.div 
+                  <Motion.div 
                     key={order._id} 
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -160,7 +152,7 @@ export default function Orders() {
                         </div>
                       )}
                     </div>
-                  </motion.div>
+                  </Motion.div>
                 );
               })}
             </div>

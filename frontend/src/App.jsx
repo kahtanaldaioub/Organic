@@ -1,42 +1,49 @@
 import './index.css'
+import { lazy, Suspense } from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
-import Landing from './pages/landing'
-import Login from './pages/login'
-import Register from './pages/register'
-import Products from './pages/products'
-import AddProduct from './pages/AddProduct'
-import Orders from './pages/Orders'
-import Chats from './pages/chats'
-import Chat from './pages/Chat'
-import AdminDashboard from './pages/AdminDashboard'
-import SellerProfile from "./pages/SellerProfile";
-import SellerAds from "./pages/SellerAds";
-import ProductDetail from "./pages/ProductDetail";
+import MainLayout from "./layouts/MainLayout";
+import LoadingState from "./components/LoadingState";
 
-import CartPage from "./pages/CartPage";
-
+const Landing = lazy(() => import("./pages/landing"));
+const Login = lazy(() => import("./pages/login"));
+const Register = lazy(() => import("./pages/register"));
+const Products = lazy(() => import("./pages/products"));
+const AddProduct = lazy(() => import("./pages/AddProduct"));
+const Orders = lazy(() => import("./pages/Orders"));
+const Chats = lazy(() => import("./pages/chats"));
+const Chat = lazy(() => import("./pages/Chat"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const SellerProfile = lazy(() => import("./pages/SellerProfile"));
+const SellerAds = lazy(() => import("./pages/SellerAds"));
+const ProductDetail = lazy(() => import("./pages/ProductDetail"));
+const CartPage = lazy(() => import("./pages/CartPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 
 function App() {
   return (
     <Router>
       <div className="App">
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="*" element={<div className='text-xl text-gray-800 max-w-3xl mb-10 bg-white p-6 '>404 - Page Not Found</div>} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/products" element={<Products />} />
-          <Route path="/add-product" element={<AddProduct />} />
-          <Route path="/orders" element={<Orders />} />
-          <Route path="/chats" element={<Chats />} />
-          <Route path="/chat/:userId" element={<Chat />} />
-          <Route path="/admin" element={<AdminDashboard />} />
-          <Route path="/seller/:sellerId" element={<SellerProfile />} />
-          <Route path="/seller/ads" element={<SellerAds />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
-          <Route path="/cart" element={<CartPage />} />
-        </Routes>
+        <Suspense fallback={<LoadingState fullScreen label="Loading page..." />}>
+          <Routes>
+            <Route element={<MainLayout />}>
+              <Route path="/" element={<Landing />} />
+              <Route path="/products" element={<Products />} />
+              <Route path="/add-product" element={<AddProduct />} />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/chats" element={<Chats />} />
+              <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/seller/:sellerId" element={<SellerProfile />} />
+              <Route path="/seller/ads" element={<SellerAds />} />
+              <Route path="/product/:id" element={<ProductDetail />} />
+              <Route path="/cart" element={<CartPage />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/chat/:userId" element={<Chat />} />
+          </Routes>
+        </Suspense>
       </div>
     </Router>
   )

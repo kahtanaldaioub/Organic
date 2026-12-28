@@ -1,5 +1,5 @@
-import Review from "../models/Review.js";
-import User from "../models/User.js";
+import { Review, User } from "../Models/index.js";
+import { normalize } from "../utils/response.js";
 
 export const createReview = async (req, res) => {
   try {
@@ -11,14 +11,14 @@ export const createReview = async (req, res) => {
     }
 
     const review = await Review.create({
-      reviewer: req.user._id, 
-      seller: sellerId,
+      reviewerId: req.user._id,
+      sellerId,
       rating,
       comment,
     });
 
-    const populated = await review.populate("reviewer", "name");
-    res.status(201).json(populated);
+    await review.reload({ include: [{ model: User, as: "reviewer", attributes: ["id", "name", "email"] }] });
+    res.status(201).json(normalize(review));
   } catch (err) {
     console.error("❌ Error creating review:", err);
     res.status(500).json({ message: "Server error" });
@@ -30,11 +30,13 @@ export const getReviewsForSeller = async (req, res) => {
     const { sellerId } = req.params;
 
     // ✅ Fix: Proper find + filter + populate + sort
-    const reviews = await Review.find({ seller: sellerId })
-      .populate("reviewer", "name email")
-      .sort({ createdAt: -1 });
+    const reviews = await Review.findAll({
+      where: { sellerId },
+      include: [{ model: User, as: "reviewer", attributes: ["id", "name", "email"] }],
+      order: [["createdAt", "DESC"]],
+    });
 
-    res.json(reviews);
+    res.json(normalize(reviews));
   } catch (err) {
     console.error("❌ Error fetching reviews:", err);
     res.status(500).json({ message: "Server error" });

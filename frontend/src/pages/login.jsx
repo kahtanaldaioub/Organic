@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '../Authcontext'; 
+import { useAuth } from '../hooks/useAuth';
 const LoginPage = () => {
   const { login } = useAuth();
   

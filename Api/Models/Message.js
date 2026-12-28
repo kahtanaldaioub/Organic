@@ -1,21 +1,14 @@
-import mongoose from "mongoose";
+import { DataTypes, Model } from "sequelize";
+import { sequelize } from "../config/database.js";
 
-const messageSchema = new mongoose.Schema(
+class Message extends Model {}
+
+Message.init(
   {
-    senderId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    receiverId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
-    content: { type: String, required: true },
+    id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
+    content: { type: DataTypes.TEXT, allowNull: false },
   },
-  { timestamps: true }
+  { sequelize, modelName: "Message", tableName: "messages" }
 );
 
-const Message = mongoose.model("Message", messageSchema);
 export default Message;

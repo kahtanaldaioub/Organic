@@ -1,22 +1,19 @@
-import mongoose from "mongoose";
+import { DataTypes, Model } from "sequelize";
+import { sequelize } from "../config/database.js";
 
-const orderSchema = new mongoose.Schema({
-  buyerId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-  sellerId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-  productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product" },
-  status: { 
-    type: String, 
-    enum: ["pending", "confirmed", "shipped", "completed"], 
-    default: "pending" 
+class Order extends Model {}
+
+Order.init(
+  {
+    id: { type: DataTypes.INTEGER.UNSIGNED, autoIncrement: true, primaryKey: true },
+    status: {
+      type: DataTypes.ENUM("pending", "confirmed", "shipped", "completed"),
+      allowNull: false,
+      defaultValue: "pending",
+    },
+    statusHistory: { type: DataTypes.JSON, allowNull: false, defaultValue: [] },
   },
-  statusHistory: [
-    {
-      status: String,
-      date: { type: Date, default: Date.now }
-    }
-  ]
-}, { timestamps: true });
+  { sequelize, modelName: "Order", tableName: "orders" }
+);
 
-const Order = mongoose.model("Order", orderSchema);
-
-export default Order; 
+export default Order;

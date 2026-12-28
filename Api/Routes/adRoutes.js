@@ -1,144 +1,113 @@
 import express from "express";
+import { Op } from "sequelize";
 import { authMiddleware } from "../middleware/auth.js";
-import Ad from "../models/Ad.js";
-import Product from "../models/Product.js";
+import { Ad, Product, User } from "../Models/index.js";
+import { normalize } from "../utils/response.js";
 
 const router = express.Router();
 
-// ==================== PUBLIC ====================
 router.get("/active", async (req, res) => {
   try {
     const now = new Date();
-    const activeAds = await Ad.find({
-      status: "active",
-      startDate: { $lte: now },
-      endDate: { $gte: now },
-    }).populate("product", "name price images").limit(10);
-    res.json(activeAds);
+    const ads = await Ad.findAll({
+      where: { status: "active", startDate: { [Op.lte]: now }, endDate: { [Op.gte]: now } },
+      include: [{ model: Product, as: "product", attributes: ["id", "name", "price", "images"] }],
+      limit: 10,
+    });
+    res.json(normalize(ads));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// ==================== SELLER (authenticated) ====================
-// Get seller's own ads
 router.get("/my-ads", authMiddleware, async (req, res) => {
   try {
-    const ads = await Ad.find({ seller: req.user._id }).populate("product", "name price");
-    res.json(ads);
+    const ads = await Ad.findAll({
+      where: { sellerId: req.user._id },
+      include: [{ model: Product, as: "product", attributes: ["id", "name", "price"] }],
+    });
+    res.json(normalize(ads));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// Create a new ad (draft, not yet paid)
 router.post("/create", authMiddleware, async (req, res) => {
   try {
     const { productId, title, description, image, endDate, link } = req.body;
-    const seller = req.user._id;
-
-    // verify product belongs to seller
-    const product = await Product.findOne({ _id: productId, seller });
-    if (!product) {
-      return res.status(403).json({ message: "You can only advertise your own products" });
-    }
-
-    const ad = new Ad({
-      seller,
-      product: productId,
+    const product = await Product.findOne({ where: { id: productId, sellerId: req.user._id } });
+    if (!product) return res.status(403).json({ message: "You can only advertise your own products" });
+    const ad = await Ad.create({
+      sellerId: req.user._id,
+      productId,
       title,
       description,
       image,
       link,
       endDate: new Date(endDate),
-      status: "draft", 
+      status: "draft",
     });
-    await ad.save();
-    res.status(201).json(ad);
+    res.status(201).json(normalize(ad));
   } catch (err) {
     res.status(400).json({ message: err.message });
   }
 });
 
-// Simulate payment
 router.put("/:id/pay", authMiddleware, async (req, res) => {
   try {
-    const ad = await Ad.findOne({ _id: req.params.id, seller: req.user._id });
+    const ad = await Ad.findOne({ where: { id: req.params.id, sellerId: req.user._id } });
     if (!ad) return res.status(404).json({ message: "Ad not found" });
-    if (ad.status !== "draft") {
-      return res.status(400).json({ message: "Ad already processed" });
-    }
-    ad.status = "pending"; // now waiting for admin approval
+    if (ad.status !== "draft") return res.status(400).json({ message: "Ad already processed" });
+    ad.status = "pending";
     ad.pricePaid = 1000;
     ad.paymentMethod = "simulated";
     await ad.save();
-    res.json({ message: "Payment recorded, ad pending admin approval", ad });
+    res.json({ message: "Payment recorded, ad pending admin approval", ad: normalize(ad) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// Delete an ad (only if still draft or pending)
 router.delete("/:id", authMiddleware, async (req, res) => {
   try {
-    const ad = await Ad.findOneAndDelete({ _id: req.params.id, seller: req.user._id });
+    const ad = await Ad.findOne({ where: { id: req.params.id, sellerId: req.user._id } });
     if (!ad) return res.status(404).json({ message: "Ad not found" });
+    await ad.destroy();
     res.json({ message: "Ad deleted" });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-// ==================== ADMIN ROUTES (add these) ====================
-// Get all pending ads (waiting for admin approval)
 router.get("/admin/pending", authMiddleware, async (req, res) => {
-  try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({ message: "Forbidden. Admin only." });
-    }
-    const pendingAds = await Ad.find({ status: "pending" })
-      .populate("seller", "name email")
-      .populate("product", "name price images");
-    res.json(pendingAds);
-  } catch (err) {
-    console.error("Error fetching pending ads:", err);
-    res.status(500).json({ message: err.message });
-  }
+  if (req.user.role !== "admin") return res.status(403).json({ message: "Forbidden. Admin only." });
+  const ads = await Ad.findAll({
+    where: { status: "pending" },
+    include: [
+      { model: User, as: "seller", attributes: ["id", "name", "email"] },
+      { model: Product, as: "product", attributes: ["id", "name", "price", "images"] },
+    ],
+  });
+  res.json(normalize(ads));
 });
 
-// Admin approve ad
 router.patch("/admin/:id/approve", authMiddleware, async (req, res) => {
-  try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({ message: "Forbidden. Admin only." });
-    }
-    const ad = await Ad.findById(req.params.id);
-    if (!ad) return res.status(404).json({ message: "Ad not found" });
-    ad.status = "active";
-    ad.startDate = new Date(); // set start date to now
-    await ad.save();
-    res.json({ message: "Ad approved successfully", ad });
-  } catch (err) {
-    console.error("Error approving ad:", err);
-    res.status(500).json({ message: err.message });
-  }
+  if (req.user.role !== "admin") return res.status(403).json({ message: "Forbidden. Admin only." });
+  const ad = await Ad.findByPk(req.params.id);
+  if (!ad) return res.status(404).json({ message: "Ad not found" });
+  ad.status = "active";
+  ad.startDate = new Date();
+  await ad.save();
+  res.json({ message: "Ad approved successfully", ad: normalize(ad) });
 });
 
-// Admin reject ad
 router.patch("/admin/:id/reject", authMiddleware, async (req, res) => {
-  try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({ message: "Forbidden. Admin only." });
-    }
-    const ad = await Ad.findById(req.params.id);
-    if (!ad) return res.status(404).json({ message: "Ad not found" });
-    ad.status = "rejected";
-    await ad.save();
-    res.json({ message: "Ad rejected", ad });
-  } catch (err) {
-    console.error("Error rejecting ad:", err);
-    res.status(500).json({ message: err.message });
-  }
+  if (req.user.role !== "admin") return res.status(403).json({ message: "Forbidden. Admin only." });
+  const ad = await Ad.findByPk(req.params.id);
+  if (!ad) return res.status(404).json({ message: "Ad not found" });
+  ad.status = "rejected";
+  await ad.save();
+  res.json({ message: "Ad rejected", ad: normalize(ad) });
 });
 
 export default router;

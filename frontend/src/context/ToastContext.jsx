@@ -1,20 +1,17 @@
-import React, { createContext, useContext, useState } from "react";
-import Toast from "../src/components/Toast";
-
-const ToastContext = createContext();
-
-export const useToast = () => useContext(ToastContext);
+import { useCallback, useState } from "react";
+import { ToastContext } from "./contexts";
+import Toast from "../components/Toast";
 
 export const ToastProvider = ({ children }) => {
   const [toast, setToast] = useState(null);
 
-  const showToast = (message, type = "success", duration = 3000) => {
+  const showToast = useCallback((message, type = "success", duration = 3000) => {
     setToast({ message, type, duration });
-  };
+  }, []);
 
-  const hideToast = () => {
+  const hideToast = useCallback(() => {
     setToast(null);
-  };
+  }, []);
 
   return (
     <ToastContext.Provider value={{ showToast, hideToast }}>

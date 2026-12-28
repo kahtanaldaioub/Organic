@@ -1,10 +1,10 @@
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../AuthContext";
-import { useCart } from "../CartContext";
-import { useToast } from "../ToastContext";
-import API from "../api";
-import { motion } from "framer-motion";
+import { useAuth } from "../hooks/useAuth";
+import { useCart } from "../hooks/useCart";
+import { useToast } from "../hooks/useToast";
+import { createOrder } from "../services/orderService";
+import { motion as Motion } from "framer-motion";
 import { Trash2, Plus, Minus, ShoppingBag, ArrowLeft } from "lucide-react";
 
 export default function CartPage() {
@@ -33,7 +33,7 @@ export default function CartPage() {
     setCheckoutLoading(true);
     try {
       for (const item of cart) {
-        await API.post("/orders", {
+        await createOrder({
           productId: item.product._id,
           farmerId: item.product.seller?._id || item.product.farmer?._id,
           quantity: item.quantity
@@ -81,7 +81,7 @@ export default function CartPage() {
         </h1>
 
         {cart.length === 0 ? (
-          <motion.div 
+          <Motion.div 
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             className="bg-white rounded-xl shadow-sm p-12 text-center"
@@ -94,15 +94,15 @@ export default function CartPage() {
             <Link to="/products" className="mt-4 inline-block bg-green-600 text-white px-6 py-2 rounded-lg hover:bg-green-700 transition">
               Browse Products
             </Link>
-          </motion.div>
+          </Motion.div>
         ) : (
-          <motion.div 
+          <Motion.div 
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             className="space-y-4"
           >
             {cart.map((item, index) => (
-              <motion.div 
+              <Motion.div 
                 key={item.product._id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -144,10 +144,10 @@ export default function CartPage() {
                     <Trash2 size={14} /> Remove
                   </button>
                 </div>
-              </motion.div>
+              </Motion.div>
             ))}
             
-            <motion.div 
+            <Motion.div 
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className="bg-white rounded-xl shadow-sm p-4 mt-6 border border-gray-100"
@@ -173,8 +173,8 @@ export default function CartPage() {
                   "Proceed to Checkout"
                 )}
               </button>
-            </motion.div>
-          </motion.div>
+            </Motion.div>
+          </Motion.div>
         )}
       </div>
     </div>

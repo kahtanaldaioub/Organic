@@ -1,5 +1,4 @@
 import express from "express";
-import mongoose from "mongoose";
 import dotenv from "dotenv";
 import cors from "cors";
 import http from "http";
@@ -13,6 +12,8 @@ import userRoutes from "./routes/userRoutes.js";
 import reviewRoutes from "./routes/reviewRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import adRoutes from "./routes/adRoutes.js";
+import { sequelize, ensureDatabase } from "./config/database.js";
+import "./Models/index.js";
 
 
 // Config
@@ -72,39 +73,18 @@ app.get("/", (req, res) => {
 
 const connectDB = async () => {
   try {
-    await mongoose.connect(process.env.MONGO_URI, {
-      serverSelectionTimeoutMS: 5000,
-      socketTimeoutMS: 45000,
-      family: 4,
-      maxPoolSize: 10,
-      minPoolSize: 2
+    await ensureDatabase();
+    await sequelize.authenticate();
+    await sequelize.sync();
+    console.log("✅ MySQL connected and models synchronized");
+    const PORT = process.env.PORT || 3000;
+    server.listen(PORT, () => {
+      console.log(`🚀 Server running on port ${PORT}`);
     });
-    console.log("✅ MongoDB connected");
   } catch (error) {
-    console.error("❌ MongoDB connection error:", error.message);
-    // Retry after 5 seconds
-    console.log('Retrying in 5 seconds...');
-    setTimeout(connectDB, 5000);
+    console.error("❌ MySQL connection error:", error.message || error.code || error);
+    process.exitCode = 1;
   }
 };
 
-// Connection event listeners
-mongoose.connection.on('connected', () => {
-  console.log('✅ MongoDB connected successfully');
-});
-
-mongoose.connection.on('error', (err) => {
-  console.error('❌ MongoDB connection error:', err);
-});
-
-mongoose.connection.on('disconnected', () => {
-  console.log('⚠️ MongoDB disconnected');
-});
-
 connectDB();
-
-// Start server
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
-});

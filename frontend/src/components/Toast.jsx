@@ -1,6 +1,6 @@
 // src/components/Toast.jsx
 import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion as Motion, AnimatePresence } from "framer-motion";
 import { CheckCircle, XCircle } from "lucide-react";
 
 export default function Toast({ message, type = "success", duration = 3000, onClose }) {
@@ -22,7 +22,7 @@ export default function Toast({ message, type = "success", duration = 3000, onCl
   return (
     <AnimatePresence>
       {isVisible && (
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0, y: 50 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 50 }}
@@ -30,7 +30,7 @@ export default function Toast({ message, type = "success", duration = 3000, onCl
         >
           {icons[type] || icons.success}
           <span className="text-sm text-gray-700 flex-1">{message}</span>
-        </motion.div>
+        </Motion.div>
       )}
     </AnimatePresence>
   );

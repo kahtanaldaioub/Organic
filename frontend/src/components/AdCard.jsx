@@ -1,11 +1,11 @@
 // src/components/AdCard.jsx
 import React from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { ExternalLink, ShoppingCart } from "lucide-react";
-import { useAuth } from "../AuthContext";
-import { useCart } from "../CartContext";
-import { useToast } from "../ToastContext";
+import { useAuth } from "../hooks/useAuth";
+import { useCart } from "../hooks/useCart";
+import { useToast } from "../hooks/useToast";
 
 export default function AdCard({ ad }) {
   const { user } = useAuth();
@@ -32,7 +32,7 @@ export default function AdCard({ ad }) {
   };
 
   return (
-    <motion.div
+    <Motion.div
       whileHover={{ scale: 1.02 }}
       className="relative bg-gradient-to-br from-yellow-50 to-orange-50 rounded-xl border border-yellow-200 shadow-md overflow-hidden w-64 flex-shrink-0"
     >
@@ -45,6 +45,8 @@ export default function AdCard({ ad }) {
       <img
         src={ad.image}
         alt={ad.title}
+        loading="lazy"
+        decoding="async"
         className="w-full h-32 object-cover"
       />
 
@@ -87,6 +89,6 @@ export default function AdCard({ ad }) {
           )}
         </div>
       </div>
-    </motion.div>
+    </Motion.div>
   );
 }

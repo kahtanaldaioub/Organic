@@ -1,11 +1,19 @@
 // src/pages/SellerAds.jsx
-import React, { useEffect, useState } from "react";
-import { useAuth } from "../AuthContext";
+import React, { useCallback, useEffect, useState } from "react";
+import { useAuth } from "../hooks/useAuth";
 import { useNavigate } from "react-router-dom";
-import API from "../api";
-import { motion, AnimatePresence } from "framer-motion";
-import Navbar from "../components/navbar";
-import { useToast } from "../ToastContext";
+import {
+  createAd as createAdRequest,
+  deleteAd as deleteAdRequest,
+  getMyAds,
+  payForAd,
+} from "../services/adService";
+import { getProducts } from "../services/productService";
+import { motion as Motion, AnimatePresence } from "framer-motion";
+import { useToast } from "../hooks/useToast";
+import LoadingState from "../components/LoadingState";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 import { 
   PlusCircle, CreditCard, Trash2, Loader2, AlertCircle, 
   X, CheckCircle, Calendar 
@@ -17,7 +25,8 @@ export default function SellerAds() {
   const { showToast } = useToast();
   const [ads, setAds] = useState([]);
   const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(user));
+  const [loadError, setLoadError] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [formData, setFormData] = useState({
     productId: "",
@@ -93,24 +102,29 @@ export default function SellerAds() {
     if (user.role !== "seller" && user.role !== "farmer") navigate("/");
   }, [user, navigate]);
 
+  const loadData = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [adsData, productsData] = await Promise.all([
+        getMyAds(),
+        getProducts({ sellerId: user._id, limit: 100 }),
+      ]);
+      setAds(adsData);
+      setProducts(productsData.products);
+    } catch (error) {
+      console.error("Failed to load seller ad data:", error);
+      setLoadError(error);
+      showToast("Failed to load data", "error");
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast, user]);
+
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [adsRes, productsRes] = await Promise.all([
-          API.get("/ads/my-ads"),
-          API.get(`/products?sellerId=${user._id}`),
-        ]);
-        setAds(adsRes.data);
-        setProducts(productsRes.data);
-      } catch (err) {
-        console.error(err);
-        showToast("Failed to load data", "error");
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (user) fetchData();
-  }, [user]);
+    loadData();
+  }, [loadData]);
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
@@ -135,8 +149,8 @@ export default function SellerAds() {
     
     setSubmitting(true);
     try {
-      const res = await API.post("/ads/create", formData);
-      setAds([res.data, ...ads]);
+      const ad = await createAdRequest(formData);
+      setAds([ad, ...ads]);
       setShowForm(false);
       setFormData({ productId: "", title: "", description: "", image: "", endDate: "", link: "" });
       showToast("Ad created! Complete the payment to submit for admin approval.", "success");
@@ -210,9 +224,8 @@ export default function SellerAds() {
     await new Promise(resolve => setTimeout(resolve, 2200));
 
     try {
-      await API.put(`/ads/${paymentModal.adId}/pay`);
-      const res = await API.get("/ads/my-ads");
-      setAds(res.data);
+      await payForAd(paymentModal.adId);
+      setAds(await getMyAds());
       
       setPaymentStep("success");
       showToast("✅ Payment successful! Ad submitted for admin approval.", "success");
@@ -220,7 +233,7 @@ export default function SellerAds() {
       setTimeout(() => {
         closePaymentModal();
       }, 2500);
-    } catch (err) {
+    } catch {
       setPaymentStep("details");
       setPaymentError("Payment failed. Please try again.");
     }
@@ -229,19 +242,18 @@ export default function SellerAds() {
   const deleteAd = async (adId) => {
     if (!window.confirm("Delete this ad?")) return;
     try {
-      await API.delete(`/ads/${adId}`);
+      await deleteAdRequest(adId);
       setAds(ads.filter((ad) => ad._id !== adId));
       showToast("Ad deleted.", "success");
-    } catch (err) {
+    } catch {
       showToast("Failed to delete ad", "error");
     }
   };
 
-  if (loading) return <div className="pt-24 flex justify-center"><Loader2 className="animate-spin text-green-600" /></div>;
+  if (loading) return <LoadingState fullScreen label="Loading your ads..." />;
 
   return (
     <>
-    <Navbar />
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-emerald-50 pt-24 pb-16 px-6">
       <div className="max-w-5xl mx-auto">
         {/* Contact info */}
@@ -295,7 +307,7 @@ export default function SellerAds() {
 
         {/* Create form */}
         {showForm && (
-          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-2xl shadow-lg p-6 mb-8">
+          <Motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-2xl shadow-lg p-6 mb-8">
             <h2 className="text-xl font-semibold mb-4">New Sponsored Ad</h2>
             <form onSubmit={createAd} className="space-y-4">
               <select name="productId" value={formData.productId} onChange={handleChange} required className="w-full p-2 border rounded-lg">
@@ -323,12 +335,25 @@ export default function SellerAds() {
                 {submitting ? <Loader2 className="animate-spin w-4 h-4" /> : "Create Ad (will need payment)"}
               </button>
             </form>
-          </motion.div>
+          </Motion.div>
         )}
 
         {/* Ads list */}
-        {ads.length === 0 ? (
-          <div className="bg-white rounded-xl p-12 text-center text-gray-500">No ads created yet. Promote your products!</div>
+        {loadError ? (
+          <ErrorState
+            title="Your ads couldn't be loaded"
+            message="Check your connection and reload your ads and products."
+            onRetry={loadData}
+          />
+        ) : ads.length === 0 ? (
+          <EmptyState
+            title="No ads created yet"
+            message="Create an ad to promote your products."
+            onReload={loadData}
+            reloadLabel="Reload ads"
+            onSecondaryAction={() => setShowForm(true)}
+            secondaryLabel="Create an ad"
+          />
         ) : (
           <div className="space-y-4">
             {ads.map((ad) => {
@@ -390,14 +415,14 @@ export default function SellerAds() {
       {/* ===== PAYMENT MODAL ===== */}
       <AnimatePresence>
         {paymentModal && (
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
             onClick={closePaymentModal}
           >
-            <motion.div
+            <Motion.div
               initial={{ scale: 0.9, y: 20 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.9, y: 20 }}
@@ -633,8 +658,8 @@ export default function SellerAds() {
                   </button>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+            </Motion.div>
+          </Motion.div>
         )}
       </AnimatePresence>
     </div>

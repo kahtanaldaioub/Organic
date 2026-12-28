@@ -1,6 +1,6 @@
 // routes/userRoutes.js
 import express from "express";
-import { getAllUsers ,getUserProfile } from "../controllers/userController.js";
+import { getAllUsers, getUserProfile } from "../Controllers/userController.js";
 import { authMiddleware } from "../middleware/auth.js";
 
 

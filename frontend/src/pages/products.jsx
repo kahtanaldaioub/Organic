@@ -1,53 +1,78 @@
 // src/pages/Products.jsx
-import React, { useEffect, useState } from "react";
-import API from "../api";
-import { useAuth } from "../AuthContext";
-import { useCart } from "../CartContext";
-import { useToast } from "../ToastContext";
+import React, { useCallback, useEffect, useState } from "react";
+import useProducts from "../hooks/useProducts";
+import useDebouncedValue from "../hooks/useDebouncedValue";
+import { deleteProduct } from "../services/productService";
+import { useAuth } from "../hooks/useAuth";
+import { useCart } from "../hooks/useCart";
+import { useToast } from "../hooks/useToast";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import Navbar from "../components/navbar";
-import { ShoppingBag, Filter, PlusCircle, Loader2 } from "lucide-react";
-import Footer from "../components/footer";
+import { motion as Motion } from "framer-motion";
+import { ShoppingBag, Filter, PlusCircle } from "lucide-react";
 import AdsSection from "../components/AdsSection";
+import ProductGridSkeleton from "../components/ProductGridSkeleton";
+import EmptyState from "../components/EmptyState";
+import ErrorState from "../components/ErrorState";
 
 const Products = () => {
-  const [products, setProducts] = useState([]);
+  const {
+    products,
+    setProducts,
+    pagination,
+    setPagination,
+    loading,
+    error,
+    loadProducts,
+  } = useProducts();
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState({
+    category: "",
+    minPrice: "",
+    maxPrice: "",
+  });
+  const [page, setPage] = useState(1);
+  const debouncedSearch = useDebouncedValue(search);
   const { user } = useAuth();
   const { addToCart } = useCart();
   const { showToast } = useToast();
 
-  const loadProducts = async () => {
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({
-        ...(search && { search }),
-        ...(category && { category }),
-        ...(minPrice && { minPrice }),
-        ...(maxPrice && { maxPrice }),
-      });
-      const res = await API.get(`/products?${params.toString()}`);
-      setProducts(res.data);
-    } catch (err) {
+  const refreshProducts = useCallback(() => {
+    loadProducts({
+      ...appliedFilters,
+      search: debouncedSearch,
+      page,
+      limit: pagination.limit,
+    }).catch((err) => {
       console.error("Failed to load products:", err);
       showToast("Failed to load products", "error");
-    } finally {
-      setLoading(false);
-    }
-  };
+    });
+  }, [appliedFilters, debouncedSearch, loadProducts, page, pagination.limit, showToast]);
 
   useEffect(() => {
-    loadProducts();
-  }, []);
+    refreshProducts();
+  }, [refreshProducts]);
 
   const handleFilter = (e) => {
     e.preventDefault();
-    loadProducts();
+    setAppliedFilters({ category, minPrice, maxPrice });
+    setPage(1);
+  };
+
+  const handleSearchChange = (e) => {
+    setSearch(e.target.value);
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setSearch("");
+    setCategory("");
+    setMinPrice("");
+    setMaxPrice("");
+    setAppliedFilters({ category: "", minPrice: "", maxPrice: "" });
+    setPage(1);
   };
 
   const handleAddToCart = (product) => {
@@ -71,8 +96,14 @@ const Products = () => {
   const handleDeleteProduct = async (productId) => {
     if (!window.confirm("Are you sure you want to delete this product?")) return;
     try {
-      await API.delete(`/products/${productId}`);
-      setProducts(products.filter(p => p._id !== productId));
+      await deleteProduct(productId);
+      const remainingProducts = products.filter((product) => product._id !== productId);
+      setProducts(remainingProducts);
+      setPagination((current) => {
+        const total = Math.max(0, current.total - 1);
+        return { ...current, total, totalPages: Math.ceil(total / current.limit) };
+      });
+      if (remainingProducts.length === 0 && page > 1) setPage(page - 1);
       showToast("✅ Product deleted successfully!", "success");
     } catch (err) {
       console.error("Failed to delete product:", err);
@@ -82,11 +113,10 @@ const Products = () => {
 
   return (
     <>
-      <Navbar />
       <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 pt-24 pb-16 px-6">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
-          <motion.div
+          <Motion.div
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             className="flex justify-between items-center mb-8 flex-wrap gap-4"
@@ -105,10 +135,10 @@ const Products = () => {
                 <PlusCircle size={20} /> Add Product
               </Link>
             )}
-          </motion.div>
+          </Motion.div>
 
           {/* Filters */}
-          <motion.form
+          <Motion.form
             onSubmit={handleFilter}
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -118,7 +148,7 @@ const Products = () => {
               type="text"
               placeholder="🔎 Search products..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={handleSearchChange}
               className="flex-1 min-w-45 bg-white border border-gray-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-green-500 outline-none"
             />
             <select
@@ -150,32 +180,38 @@ const Products = () => {
               onChange={(e) => setMaxPrice(e.target.value)}
               className="w-28 bg-white border border-gray-200 rounded-xl px-3 py-2 focus:ring-2 focus:ring-green-500 outline-none"
             />
-            <motion.button
+            <Motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.97 }}
               type="submit"
               className="flex items-center gap-2 bg-green-600 text-white px-5 py-2 rounded-xl font-semibold shadow-md hover:bg-green-700 transition"
             >
               <Filter size={18} /> Filter
-            </motion.button>
-          </motion.form>
+            </Motion.button>
+          </Motion.form>
 
           {/* Ads Section */}
           <AdsSection />
 
           {/* Products Grid */}
           {loading ? (
-            <div className="flex justify-center mt-20">
-              <Loader2 className="animate-spin text-green-600" size={40} />
-            </div>
+            <ProductGridSkeleton count={pagination.limit} />
           ) : (
-            <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
-              {products.length > 0 ? (
+            <Motion.div layout className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8">
+              {error ? (
+                <div className="col-span-full">
+                  <ErrorState
+                    title="Products couldn't be loaded"
+                    message="Check your connection, then reload the product list."
+                    onRetry={refreshProducts}
+                  />
+                </div>
+              ) : products.length > 0 ? (
                 products.map((p) => {
                   const farmer = getFarmer(p);
                   const canDelete = isAdmin || (isFarmer && farmer?._id === user?._id);
                   return (
-                    <motion.div
+                    <Motion.div
                       key={p._id}
                       layout
                       initial={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -185,6 +221,8 @@ const Products = () => {
                       <img
                         src={p.images?.[0] || "/placeholder.png"}
                         alt={p.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-48 object-cover rounded-xl shadow-sm"
                       />
                       <h3 className="font-bold mt-3 text-lg text-gray-800">{p.name}</h3>
@@ -208,13 +246,13 @@ const Products = () => {
 
                       {user && user.role === "buyer" && (
                         <div className="mt-4 flex gap-2">
-                          <motion.button
+                          <Motion.button
                             whileTap={{ scale: 0.95 }}
                             onClick={() => handleAddToCart(p)}
                             className="flex-1 bg-green-600 text-white py-2 rounded-xl font-medium hover:bg-green-700 shadow-md transition"
                           >
                             🛒 Add to Cart
-                          </motion.button>
+                          </Motion.button>
                           {farmer?._id && (
                             <Link
                               to={`/chat/${farmer._id}`}
@@ -234,19 +272,47 @@ const Products = () => {
                           🗑️ {isAdmin ? "Delete (Admin)" : "Delete"}
                         </button>
                       )}
-                    </motion.div>
+                    </Motion.div>
                   );
                 })
               ) : (
-                <p className="text-gray-500 text-center col-span-full text-lg font-medium">
-                  No products found. Try adjusting your filters.
-                </p>
+                <div className="col-span-full">
+                  <EmptyState
+                    title="No products found"
+                    message="Try reloading the list or clearing your search and filters."
+                    onReload={refreshProducts}
+                    reloadLabel="Reload products"
+                    onSecondaryAction={clearFilters}
+                    secondaryLabel="Clear filters"
+                  />
+                </div>
               )}
-            </motion.div>
+            </Motion.div>
           )}
+
+          <div className="mt-8 flex items-center justify-center gap-4" aria-label="Product pagination">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={loading || page <= 1}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Previous
+            </button>
+            <span className="text-sm text-gray-600" aria-live="polite">
+              Page {page} of {Math.max(pagination.totalPages, 1)} ({pagination.total} products)
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+              disabled={loading || page >= pagination.totalPages}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Next
+            </button>
+          </div>
         </div>
       </div>
-      <Footer />
     </>
   );
 };

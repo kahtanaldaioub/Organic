@@ -1,12 +1,10 @@
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import API from "../api";
-import { useAuth } from "../AuthContext";
+import { motion as Motion } from "framer-motion";
+import { createProduct } from "../services/productService";
+import { useAuth } from "../hooks/useAuth";
 import { PlusCircle, Loader2 } from "lucide-react";
 import { Navigate } from "react-router-dom";
-import Navbar from "../components/navbar";
-import Footer from "../components/footer";
 export default function AddProduct() {
   const { user, loading: authLoading } = useAuth();
   const [form, setForm] = useState({
@@ -67,7 +65,7 @@ export default function AddProduct() {
         images: filteredImages,
       };
 
-      await API.post("/products", payload);
+      await createProduct(payload);
       setMessage("✅ Product added successfully! It will appear in the marketplace.");
       setForm({
         name: "",
@@ -87,15 +85,15 @@ export default function AddProduct() {
   };
 
   return (
-    <><Navbar />
+    <>
     <div className="min-h-screen bg-linear-to-br from-green-50 via-white to-emerald-50 flex items-center justify-center p-6 pt-24">
-      <motion.div
+      <Motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6 }}
         className="w-full max-w-lg bg-white rounded-2xl shadow-xl p-8 border border-gray-100"
       >
-        <motion.div
+        <Motion.div
           initial={{ scale: 0.9, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ delay: 0.2 }}
@@ -112,10 +110,10 @@ export default function AddProduct() {
           <p className="text-sm text-gray-500 mt-2">
             List your fresh, organic product for Syrian buyers 🌾
           </p>
-        </motion.div>
+        </Motion.div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <motion.input
+          <Motion.input
             whileFocus={{ scale: 1.01 }}
             type="text"
             name="name"
@@ -126,7 +124,7 @@ export default function AddProduct() {
             required
           />
 
-          <motion.textarea
+          <Motion.textarea
             whileFocus={{ scale: 1.01 }}
             name="description"
             placeholder="Description (harvest date, quality, etc.)"
@@ -138,7 +136,7 @@ export default function AddProduct() {
           />
 
           <div className="grid grid-cols-2 gap-3">
-            <motion.input
+            <Motion.input
               whileFocus={{ scale: 1.01 }}
               name="price"
               type="number"
@@ -150,7 +148,7 @@ export default function AddProduct() {
               required
             />
 
-            <motion.select
+            <Motion.select
               whileFocus={{ scale: 1.01 }}
               name="unit"
               value={form.unit}
@@ -163,11 +161,11 @@ export default function AddProduct() {
               <option value="bunch">per bunch</option>
               <option value="piece">per piece</option>
               <option value="box">per box</option>
-            </motion.select>
+            </Motion.select>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <motion.select
+            <Motion.select
               whileFocus={{ scale: 1.01 }}
               name="category"
               value={form.category}
@@ -184,9 +182,9 @@ export default function AddProduct() {
               <option value="Herbs">🌿 Herbs & Spices</option>
               <option value="Olive Oil">🫒 Olive Oil</option>
               <option value="Other">📦 Other</option>
-            </motion.select>
+            </Motion.select>
 
-            <motion.input
+            <Motion.input
               whileFocus={{ scale: 1.01 }}
               name="stock"
               type="number"
@@ -201,7 +199,7 @@ export default function AddProduct() {
           <div>
             <p className="font-semibold mb-2 text-gray-700">Product Images (URLs)</p>
             {form.images.map((img, idx) => (
-              <motion.input
+              <Motion.input
                 key={idx}
                 whileFocus={{ scale: 1.01 }}
                 type="text"
@@ -223,7 +221,7 @@ export default function AddProduct() {
             </p>
           </div>
 
-          <motion.button
+          <Motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             disabled={loading}
@@ -237,7 +235,7 @@ export default function AddProduct() {
             ) : (
               "Add Product"
             )}
-          </motion.button>
+          </Motion.button>
         </form>
 
         {message && (
@@ -249,9 +247,8 @@ export default function AddProduct() {
             {message}
           </p>
         )}
-      </motion.div>
+      </Motion.div>
     </div>
-    <Footer/>
     </>
   );
 }

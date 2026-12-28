@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '../AuthContext'; // Ensure correct import path
+import { useAuth } from '../hooks/useAuth';
 
 const RegisterPage = () => {
   const { register } = useAuth();
